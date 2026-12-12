@@ -361,6 +361,60 @@ describe('buildMachinesPayload(): what a rack full of them adds up to', () => {
     expect(payload.counts.sensorsWarn).toBe(5)
   })
 
+  it('leaves the fleet draw unset, not 0 W, until a monitored machine reports one', () => {
+    // Unread is not zero: a rack whose controllers gave no figure has no
+    // known draw, and a parked machine's old reading does not count.
+    const unread = buildMachinesPayload(
+      configOf([{}, {}, { enabled: false }]),
+      states([
+        ['m1', stateWith({ revision: 'r1', draw: null })],
+        ['m2', stateWith({ revision: 'r2', draw: { watts: null, supported: false } })],
+        ['m3', stateWith({ revision: 'r3', draw: { watts: 500, supported: true } })]
+      ])
+    )
+    expect(unread.counts.watts).toBeNull()
+    expect(unread.counts.wattsFrom).toBe(0)
+
+    const partial = buildMachinesPayload(
+      configOf([{}, {}, {}]),
+      states([
+        ['m1', stateWith({ revision: 'r1', draw: { watts: 200, supported: true } })],
+        ['m2', stateWith({ revision: 'r2', draw: null })],
+        ['m3', stateWith({ revision: 'r3', draw: { watts: 150, supported: true } })]
+      ])
+    )
+    expect(partial.counts.watts).toBe(350)
+    expect(partial.counts.wattsFrom).toBe(2)
+  })
+
+  it('drops the draw of a machine that stopped answering, rather than summing its last reading', () => {
+    // The sweeper keeps the previous draw when a machine times out or refuses
+    // the credential; that figure is from a machine nobody can read now.
+    const silent = buildMachinesPayload(
+      configOf([{}, {}]),
+      states([
+        ['m1', stateWith({ revision: 'r1', reach: 'timeout', power: null, draw: { watts: 500, supported: true } })],
+        ['m2', stateWith({ revision: 'r2', reach: 'auth', power: null, draw: { watts: 300, supported: true } })]
+      ])
+    )
+    expect(silent.counts.watts).toBeNull()
+    expect(silent.counts.wattsFrom).toBe(0)
+    expect(silent.machines[0].chips.map((chip) => chip.label)).not.toContain('500 W')
+    expect(silent.machines[1].chips.map((chip) => chip.label)).not.toContain('300 W')
+
+    const mixed = buildMachinesPayload(
+      configOf([{}, {}]),
+      states([
+        ['m1', stateWith({ revision: 'r1', draw: { watts: 200, supported: true } })],
+        ['m2', stateWith({ revision: 'r2', reach: 'timeout', power: null, draw: { watts: 500, supported: true } })]
+      ])
+    )
+    expect(mixed.counts.watts).toBe(200)
+    expect(mixed.counts.wattsFrom).toBe(1)
+    expect(mixed.machines[0].chips.map((chip) => chip.label)).toContain('200 W')
+    expect(mixed.machines[1].chips.map((chip) => chip.label)).not.toContain('500 W')
+  })
+
   it('buckets reachable machines by power and unreachable ones by how they failed', () => {
     const config = configOf([{}, {}, {}, {}])
     const payload = buildMachinesPayload(

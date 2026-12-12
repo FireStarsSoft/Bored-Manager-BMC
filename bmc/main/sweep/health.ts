@@ -111,12 +111,15 @@ export interface MachineCounts {
   sensorsWarn: number
   sensorsBad: number
   /**
-   * Watts drawn by every monitored machine whose controller reports it. Not a
-   * total for the rack: machines that cannot answer are simply absent from it,
-   * so `wattsFrom` says how many contributed and the figure can be read
-   * honestly rather than as "the fleet draws this".
+   * Watts drawn by every monitored machine that answered its latest sweep and
+   * whose controller reports a draw. Not a total for the rack: a machine that
+   * cannot answer is absent from it, and one that stops answering drops out
+   * rather than keeping its last figure, so `wattsFrom` says how many
+   * contributed and the figure can be read honestly rather than as "the fleet
+   * draws this". Null while no reachable monitored machine has a draw: unread
+   * is not 0 W.
    */
-  watts: number
+  watts: number | null
   wattsFrom: number
   /** Machines bucketed by their own worst finding. */
   healthy: number
@@ -278,8 +281,9 @@ function buildChips(
   }
 
   // Neutral, because a draw is a fact rather than a verdict: nothing here
-  // knows what this machine ought to be drawing.
-  if (machine.enabled && state?.draw?.watts != null) {
+  // knows what this machine ought to be drawing. Only from a machine that
+  // answered: the draw kept from before it stopped answering is not current.
+  if (machine.enabled && state?.reach === 'ok' && state.draw?.watts != null) {
     chips.push({ label: `${state.draw.watts} W` })
   }
 
@@ -303,7 +307,7 @@ function emptyCounts(total: number): MachineCounts {
     unknown: 0,
     sensorsWarn: 0,
     sensorsBad: 0,
-    watts: 0,
+    watts: null,
     wattsFrom: 0,
     healthy: 0,
     warning: 0,
@@ -338,8 +342,8 @@ export function buildMachinesPayload(
 
       counts.sensorsBad += state?.sensors?.bad ?? 0
       counts.sensorsWarn += state?.sensors?.warn ?? 0
-      if (state?.draw?.watts != null) {
-        counts.watts += state.draw.watts
+      if (state?.reach === 'ok' && state.draw?.watts != null) {
+        counts.watts = (counts.watts ?? 0) + state.draw.watts
         counts.wattsFrom += 1
       }
 

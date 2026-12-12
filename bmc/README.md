@@ -25,10 +25,8 @@ module can ask for - and installs switched off; enable it in the same place. Sou
 | Sidebar → BMC → Management | **Fleet**: one status card per configured BMC, coloured by everything the module knows about it - power state *and* sensors. Open a card for its sensors, event log, chassis power, boot device, UID LED and controller details. **Attention**: every sensor across the whole fleet that is not ok, worst first, in one table. **Trends**: power states over the last hour and fleet sensor faults over the last six. **Bulk power**: tick several machines and act on all of them at once. |
 | Sidebar → BMC → Module settings | **Machines**: add, test, edit, park and remove BMC addresses and credentials. **Behaviour**: the rules the sweep runs by. **Readiness**: what the connected machine can do. Everything here except the connection test works without ipmitool, so a fleet can be typed in while somebody installs it. |
 | Overview cards | **BMC fleet health** (off by default): a health ring, a per-machine wall, and an attention meter that pulses while anything is critical. |
-| History | `bmc`: powered-on, powered-off, authentication-failed and unreachable machine counts, fleet sensor warning and critical counts, and the watts drawn by the machines whose controllers report a draw. |
+| History | `bmc`: powered-on, powered-off, authentication-failed and unreachable machine counts, fleet sensor warning and critical counts, and the watts drawn by the machines whose controllers report a draw (left out of a point when no controller reported one). |
 | Records | `incidents`: one row each time a machine changed state, kept for six months - the one thing here that outlives the metrics window and can answer "how long has this been happening". |
-
-The module is disabled by default. Enable it in Settings → Modules before using its pages.
 
 ## Requirements
 
@@ -45,11 +43,11 @@ For Supermicro boards, check the IPMI settings in the BMC web interface. For Gig
 
 ## Where the passwords are kept
 
-In the app's own secret store, encrypted at rest with this install's key, under `data/module-data/bmc/secrets/`. They are **not** in this module's settings file, and a password is read back one at a time at the moment it is needed rather than held anywhere.
+In the app's own secret store, encrypted at rest with this install's key, under `data/module-data/bmc/secrets/`. They are **not** in this module's settings file. The module retrieves a password when an operation needs it.
 
-Nothing else ever sees one. A password is never returned to the browser, never put in a stream payload, and never placed on the `ipmitool` command line - it goes in over standard input and reaches the child only through the `IPMI_PASSWORD` environment variable that `ipmitool -E` reads, so it is not in the target's process list either. When you edit a machine it crosses the wire once, during the check, and the save that follows deliberately sends an empty field.
+Saved passwords are not returned to the browser or included in stream payloads. Normal IPMI commands receive them over standard input through `IPMI_PASSWORD` and `ipmitool -E`, without a password argument. Serial consoles use the temporary file described under Limitations. When you edit a machine, the password is sent during the check; the apply request omits it.
 
-**Upgrading from 1.x moves them for you.** The first sweep after the update writes every saved password into the secret store and then rewrites the settings file without them. If anything goes wrong part-way the file is left exactly as it was, so the module keeps working and tries again next time.
+**Upgrading from 1.x moves them for you.** The primary instance attempts migration during activation: it writes every saved password into the secret store, then rewrites the settings file without them. If migration fails, the settings file is left unchanged, the failure is logged, and migration is retried on a later activation; until it succeeds, a machine whose password has not reached the secret store reports that no password is saved.
 
 **If `data/secret.key` is lost, the passwords are not recoverable.** Restoring a backup of `data/` without that file is the usual way it happens. The module can tell that case apart from "never set", so the Credentials column says *enter it again* for the rows affected instead of quietly failing to authenticate - which matters, because repeated bad credentials is how BMC accounts get locked.
 
