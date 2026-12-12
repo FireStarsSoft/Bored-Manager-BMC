@@ -17,23 +17,28 @@ export interface SeriesPoint {
   authFailed: number
   sensorsWarn: number
   sensorsBad: number
-  /** Watts, summed over the machines whose controllers report a draw. */
-  watts: number
+  /**
+   * Watts, summed over the machines whose controllers report a draw. Absent
+   * when none did: an unread draw is not 0 W, and the key is left out so the
+   * chart can show a gap where a 0 would read as a rack that draws nothing.
+   */
+  watts?: number
 }
 
 const SERIES_WINDOW_MS = 5 * 60 * 1000
 
 export function pointFrom(payload: MachinesPayload): SeriesPoint {
-  return {
+  const point: SeriesPoint = {
     t: payload.t,
     on: payload.counts.on,
     off: payload.counts.off,
     unreachable: payload.counts.unreachable,
     authFailed: payload.counts.authFailed,
     sensorsWarn: payload.counts.sensorsWarn,
-    sensorsBad: payload.counts.sensorsBad,
-    watts: payload.counts.watts
+    sensorsBad: payload.counts.sensorsBad
   }
+  if (payload.counts.watts != null) point.watts = payload.counts.watts
+  return point
 }
 
 /**

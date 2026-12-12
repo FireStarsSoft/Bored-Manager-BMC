@@ -25,7 +25,7 @@ module can ask for - and installs switched off; enable it in the same place. Sou
 | Sidebar → BMC → Management | **Fleet**: one status card per configured BMC, coloured by everything the module knows about it - power state *and* sensors. Open a card for its sensors, event log, chassis power, boot device, UID LED and controller details. **Attention**: every sensor across the whole fleet that is not ok, worst first, in one table. **Trends**: power states over the last hour and fleet sensor faults over the last six. **Bulk power**: tick several machines and act on all of them at once. |
 | Sidebar → BMC → Module settings | **Machines**: add, test, edit, park and remove BMC addresses and credentials. **Behaviour**: the rules the sweep runs by. **Readiness**: what the connected machine can do. Everything here except the connection test works without ipmitool, so a fleet can be typed in while somebody installs it. |
 | Overview cards | **BMC fleet health** (off by default): a health ring, a per-machine wall, and an attention meter that pulses while anything is critical. |
-| History | `bmc`: powered-on, powered-off, authentication-failed and unreachable machine counts, fleet sensor warning and critical counts, and the watts drawn by the machines whose controllers report a draw. |
+| History | `bmc`: powered-on, powered-off, authentication-failed and unreachable machine counts, fleet sensor warning and critical counts, and the watts drawn by the machines whose controllers report a draw (left out of a point when no controller reported one). |
 | Records | `incidents`: one row each time a machine changed state, kept for six months - the one thing here that outlives the metrics window and can answer "how long has this been happening". |
 
 ## Requirements

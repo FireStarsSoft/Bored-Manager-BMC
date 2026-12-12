@@ -208,7 +208,10 @@ describe('pointFrom(): what one sweep leaves behind for the chart and the archiv
     }
   })
 
-  it('reports an empty rack as zeroes rather than as a gap in the chart', () => {
+  it('reports an empty rack as zero counts, but leaves out a draw nothing reported', () => {
+    // Counting machines in a bucket is a fact even when the bucket is empty.
+    // Watts are a reading: with no controller answering, there is no figure,
+    // and a 0 W point would draw an unread rack as one drawing nothing.
     const point = pointFrom(buildMachinesPayload(configOf([]), new Map(), T0))
 
     expect(point).toEqual({
@@ -218,9 +221,56 @@ describe('pointFrom(): what one sweep leaves behind for the chart and the archiv
       unreachable: 0,
       authFailed: 0,
       sensorsWarn: 0,
-      sensorsBad: 0,
-      watts: 0
+      sensorsBad: 0
     })
+    expect(point).not.toHaveProperty('watts')
+  })
+
+  it('leaves watts out when no monitored machine reported a draw, rather than writing 0 W', () => {
+    // Every way a draw can be missing: never read, read without a figure, a
+    // controller without DCMI, a silent one never read - and a parked machine
+    // whose old reading must not stand in for the fleet's.
+    const states = new Map<string, MachineRuntimeState>([
+      ['m1', { ...stateWith({ power: 'on', draw: null }), revision: 'r1' }],
+      ['m2', { ...stateWith({ power: 'on', draw: { watts: null, supported: true } }), revision: 'r2' }],
+      ['m3', { ...stateWith({ power: 'on', draw: { watts: null, supported: false } }), revision: 'r3' }],
+      ['m4', { ...stateWith({ power: null, reach: 'timeout', lastSeen: null }), revision: 'r4' }],
+      ['m5', { ...stateWith({ draw: { watts: 999, supported: true } }), revision: 'r5' }]
+    ])
+    const payload = buildMachinesPayload(
+      configOf([{}, {}, {}, {}, { enabled: false }]),
+      states,
+      T0
+    )
+
+    expect(payload.counts.watts).toBeNull()
+    expect(payload.counts.wattsFrom).toBe(0)
+    const point = pointFrom(payload)
+    expect(point).not.toHaveProperty('watts')
+    expect(point).toMatchObject({ t: T0, on: 3, unreachable: 1 })
+  })
+
+  it('writes the draw as soon as one monitored machine reports it', () => {
+    const states = new Map<string, MachineRuntimeState>([
+      ['m1', { ...stateWith({ power: 'on', draw: { watts: 240, supported: true } }), revision: 'r1' }],
+      ['m2', { ...stateWith({ power: 'on', draw: null }), revision: 'r2' }]
+    ])
+    const payload = buildMachinesPayload(configOf([{}, {}]), states, T0)
+
+    expect(payload.counts.wattsFrom).toBe(1)
+    expect(pointFrom(payload).watts).toBe(240)
+  })
+
+  it('leaves watts out when the only draw is one kept from before a machine stopped answering', () => {
+    // Read once, then timed out: the sweeper keeps the old draw on the state,
+    // but a reading nobody can take now is not the rack's current draw.
+    const states = new Map<string, MachineRuntimeState>([
+      ['m1', { ...stateWith({ power: null, reach: 'timeout', draw: { watts: 300, supported: true } }), revision: 'r1' }]
+    ])
+    const payload = buildMachinesPayload(configOf([{}]), states, T0)
+
+    expect(payload.counts.wattsFrom).toBe(0)
+    expect(pointFrom(payload)).not.toHaveProperty('watts')
   })
 })
 
@@ -274,6 +324,18 @@ describe('SeriesLog: the live tail a freshly opened browser is seeded with', () 
 
     expect(probe.addHistory.mock.calls).toHaveLength(1)
     expect(probe.addHistory.mock.calls[0][0]).toEqual(point)
+  })
+
+  it('writes no watts key to the archive for a sweep where no draw was read', () => {
+    // The archive is what a twelve-hour chart is drawn from; a 0 there would
+    // outlive the live tail and read as a rack that drew nothing.
+    const probe = seriesProbe()
+    const log = new SeriesLog(probe.ctx)
+
+    log.append(buildMachinesPayload(configOf([{}]), new Map(), T0))
+
+    expect(probe.addHistory.mock.calls[0][0]).not.toHaveProperty('watts')
+    expect(seriesEmits(probe)[0]).not.toHaveProperty('watts')
   })
 
   it('names no stream, so the point lands in the module’s own history stream', () => {
@@ -539,11 +601,16 @@ describe('a whole sweep: the chart and the cards are the same reading', () => {
       on: payload.counts.on,
       off: payload.counts.off,
       unreachable: payload.counts.unreachable,
-      watts: payload.counts.watts,
       authFailed: payload.counts.authFailed,
       sensorsWarn: payload.counts.sensorsWarn,
       sensorsBad: payload.counts.sensorsBad
     })
+
+    // No controller in this rack answers `dcmi power reading`, so there is
+    // no draw to chart: the point leaves watts out instead of writing 0 W.
+    expect(payload.counts.watts).toBeNull()
+    expect(payload.counts.wattsFrom).toBe(0)
+    expect(points[0]).not.toHaveProperty('watts')
 
     // Stated outright as well, so the agreement above cannot be an agreement
     // between two sets of zeroes.
