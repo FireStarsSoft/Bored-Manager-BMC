@@ -2,7 +2,7 @@
   "apiVersion": 2,
   "id": "bmc",
   "name": "BMC",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Control server mainboards out-of-band through their BMC using IPMI over LAN: fleet sensor health, power, event log and boot device, with credentials kept encrypted.",
   "author": "Bored Manager",
   "minAppVersion": "0.6.0",

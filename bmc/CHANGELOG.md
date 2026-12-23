@@ -3,10 +3,7 @@
 Module versions are independent of the app's. The current module requires
 Bored Manager **0.6.0** for its encrypted credential store and attention signal.
 
-## Unreleased
-
-Source changes since 2.0.0; not tagged. The version in `module.json` is still
-2.0.0 and needs a patch bump before release.
+## 2.0.1
 
 - **Unread power is not 0 W.** A sweep where no controller reported a power
   draw no longer writes 0 W to the history; the point leaves `watts` out and
