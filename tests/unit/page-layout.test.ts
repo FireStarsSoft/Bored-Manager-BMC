@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ModuleManifest } from '@shared/modules'
-import type { ActionSpec, AttentionWhen, Block, DataSource, PageSpec, SubnavBlock, WidgetSpec } from '@shared/module-ui'
+import type { ActionSpec, AttentionWhen, Block, DataSource, PageSpec, SubnavBlock, SubnavLeaf, WidgetSpec } from '@shared/module-ui'
 
 /**
  * The layout conventions this module inherits from OpenWRT and Services.
@@ -70,7 +70,9 @@ function walk(blocks: readonly Block[] | undefined, ancestors: Block[] = [], dra
       out.push(...walk(block.rowDetail, inside, true))
     }
     if (block.type === 'subnav') {
-      for (const item of block.items) out.push(...walk(item.blocks, inside, drawer))
+      for (const item of block.items) {
+        for (const leaf of 'items' in item ? item.items : [item]) out.push(...walk(leaf.blocks, inside, drawer))
+      }
     }
   }
   return out
@@ -212,8 +214,10 @@ function railOf(spec: Spec): SubnavBlock {
   return rails[0]
 }
 
-function tab(spec: Spec, id: string): SubnavBlock['items'][number] {
-  const item = railOf(spec).items.find((entry) => entry.id === id)
+function tab(spec: Spec, id: string): SubnavLeaf {
+  const item = railOf(spec)
+    .items.flatMap((entry) => ('items' in entry ? entry.items : [entry]))
+    .find((entry) => entry.id === id)
   if (!item) {
     throw new Error(`no "${id}" tab; the rail has ${railOf(spec).items.map((e) => e.id).join(', ')}`)
   }
