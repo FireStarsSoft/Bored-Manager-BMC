@@ -87,7 +87,9 @@ function allBlocks(blocks: readonly Block[] | undefined): Block[] {
     if (block.type === 'conditional') out.push(...allBlocks(block.else))
     if (block.type === 'table' || block.type === 'statusCards') out.push(...allBlocks(block.rowDetail))
     if (block.type === 'subnav') {
-      for (const item of block.items) out.push(...allBlocks(item.blocks))
+      for (const item of block.items) {
+        for (const leaf of 'items' in item ? item.items : [item]) out.push(...allBlocks(leaf.blocks))
+      }
     }
   }
   return out
